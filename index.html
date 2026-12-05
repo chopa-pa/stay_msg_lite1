@@ -1496,6 +1496,9 @@ input,select,textarea{font-family:inherit;}
 #tab-guests .gs-row{align-items:center;padding:12px 20px;}
 #tab-guests .gs-cust + .gs-cust{border-top:1px solid #e2e8f0;}
 #tab-guests .gs-cust.now{background:#f0fdf4;}
+#tab-guests .gs-cust.cx{background:#f8fafc;}
+#tab-guests .gs-cust.cx .gs-name,#tab-guests .gs-cust.cx .gs-when,#tab-guests .gs-cust.cx .gs-meta{opacity:.6;}
+#tab-guests .rv-tag.cx{background:#e2e8f0;color:#475569;}
 #tab-guests .gs-id{min-width:0;}
 #tab-guests .gs-head .gs-id{grid-column:1 / -1;}
 #tab-guests .gs-l1{display:flex;align-items:center;gap:8px;min-width:0;}
@@ -2412,7 +2415,7 @@ input,select,textarea{font-family:inherit;}
         <ul>
           <li><strong>한 줄 = 고객 한 명</strong> — 같은 전화번호로 온 예약을 한 고객으로 묶습니다. 두 번 이상 온 고객은 아래에 숙박 줄이 붙습니다(최근 먼저). 이름·전화·숙박일은 예약 관리에서 자동으로 옵니다.</li>
           <li><strong>반려견 · 바비큐 · 리뷰</strong> — 숙박 줄의 버튼을 누르면 바로 저장됩니다(로그인 상태에서만). 「자동」 표시는 예약 메모를 보고 자동으로 켠 것, 누르면 직접 정한 값이 됩니다. 진초록 ✓는 직접 켠 것입니다. 리뷰는 퇴실이 지난 숙박에만 나옵니다.</li>
-          <li><strong>보기</strong> — <em>재방문</em>은 두 번 이상 온 고객, <em>리뷰 없음</em>은 다녀갔는데 리뷰 표시가 안 된 고객입니다.</li>
+          <li><strong>보기</strong> — <em>재방문</em>은 두 번 이상 온 고객, <em>리뷰 없음</em>은 다녀갔는데 리뷰 표시가 안 된 고객입니다. <em>취소</em>는 예약을 취소한 고객입니다(회색). 취소한 숙박은 다른 보기·통계·재방문 할인에 넣지 않습니다.</li>
           <li><strong>검색</strong> — 이름, 전화번호 일부, 메모로 찾습니다.</li>
         </ul>
       </div>
@@ -2421,6 +2424,7 @@ input,select,textarea{font-family:inherit;}
           <button type="button" data-f="all" onclick="gsSetFilter('all')">전체<b>0</b></button>
           <button type="button" data-f="re" onclick="gsSetFilter('re')">재방문<b>0</b></button>
           <button type="button" data-f="rv" onclick="gsSetFilter('rv')">리뷰 없음<b>0</b></button>
+          <button type="button" data-f="cx" onclick="gsSetFilter('cx')">취소<b>0</b></button>
         </div>
         <label class="rv-search"><svg class="i"><use href="#i-search"/></svg><input class="input" id="guestSearch" type="search" placeholder="이름 · 전화 · 메모 검색" oninput="renderGuests()"></label>
       </div>
@@ -2931,7 +2935,7 @@ input,select,textarea{font-family:inherit;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='v1.32.2'; // Pro (2026-10-27 lite v3.3.0에서 이름·버전 리셋)
+const APP_VERSION='v1.33.0'; // Pro (2026-10-27 lite v3.3.0에서 이름·버전 리셋)
 const SK_SET='stay_msg_lite1_set_v1';
 const SK_TPL='stay_msg_lite1_tpl_v1';
 const SK_RES='stay_msg_lite1_res_v1';
@@ -5078,7 +5082,7 @@ function renderStRead(){
   host.innerHTML=h;
 }
 let _gs={f:'all'};
-try{const f=localStorage.getItem('gsFilter');if(f==='all'||f==='re'||f==='rv')_gs.f=f;}catch(e){}
+try{const f=localStorage.getItem('gsFilter');if(f==='all'||f==='re'||f==='rv'||f==='cx')_gs.f=f;}catch(e){}
 function gsSetFilter(f){_gs.f=f;try{localStorage.setItem('gsFilter',f);}catch(e){}renderGuests();}
 function gsPhone(p){const d=(p||'').replace(/\D/g,'');return d.length===11?d.slice(0,3)+'-'+d.slice(3,7)+'-'+d.slice(7):(p||'');}
 function gsDate(ds,y){const d=new Date(ds+'T00:00:00');return (d.getFullYear()!==y?d.getFullYear()+'.':'')+(d.getMonth()+1)+'.'+d.getDate();}
@@ -5093,14 +5097,18 @@ function renderGuests(){
     st.sort((a,b)=>b.checkin.localeCompare(a.checkin));
     return {st,last:st[0],next:st.filter(r=>r.checkout>today).pop()||null,noRv:st.some(r=>r.checkout<=today&&!(guestNotes[r.id]||{}).review)};
   }).sort((a,b)=>a.next&&b.next?a.next.checkin.localeCompare(b.next.checkin):a.next?-1:b.next?1:b.last.checkin.localeCompare(a.last.checkin));
-  const sets={all,re:all.filter(g=>guestIsRepeat(g.st)),rv:all.filter(g=>g.noRv)};
+  // 12-05 쵸파파: 취소한 고객도 따로 보기(평소엔 숨김). 같은 전화번호끼리 묶고 최근 입실 먼저
+  const cmap=new Map();
+  (sbCancelToday||[]).forEach(r=>{const k=(r.phone||'').replace(/\D/g,'')||'id:'+r.id;if(!cmap.has(k))cmap.set(k,[]);cmap.get(k).push(r);});
+  const cx=[...cmap.values()].map(st=>{st.sort((a,b)=>b.checkin.localeCompare(a.checkin));return {st,last:st[0],next:null,noRv:false,cx:true};}).sort((a,b)=>b.last.checkin.localeCompare(a.last.checkin));
+  const sets={all,re:all.filter(g=>guestIsRepeat(g.st)),rv:all.filter(g=>g.noRv),cx};
   document.getElementById('guestCount').textContent=reservations.length?`고객 ${all.length}명 · 재방문 ${sets.re.length}명 · 예약 ${reservations.length}건`:'예약이 없습니다';
-  ['all','re','rv'].forEach(f=>{const b=document.querySelector(`#tab-guests .rv-seg [data-f="${f}"]`);if(b){b.classList.toggle('on',_gs.f===f);b.querySelector('b').textContent=sets[f].length;}});
+  ['all','re','rv','cx'].forEach(f=>{const b=document.querySelector(`#tab-guests .rv-seg [data-f="${f}"]`);if(b){b.classList.toggle('on',_gs.f===f);b.querySelector('b').textContent=sets[f].length;}});
   const q=(document.getElementById('guestSearch').value||'').trim().toLowerCase(),qd=q.replace(/\D/g,'');
   const hit=r=>(r.name||'').toLowerCase().includes(q)||(r.memo||'').toLowerCase().includes(q)||(qd&&(r.phone||'').replace(/\D/g,'').includes(qd));
   const list=sets[_gs.f].filter(g=>!q||g.st.some(hit));
   if(!list.length){
-    host.innerHTML=`<div class="rv-empty"><svg class="i"><use href="#i-user"/></svg><h4>${!reservations.length?'예약이 들어오면 고객이 여기 모여요':q?'검색에 맞는 고객이 없어요':_gs.f==='re'?'아직 두 번 이상 온 고객이 없어요':_gs.f==='rv'?'리뷰 표시가 빠진 고객이 없어요':'표시할 고객이 없어요'}</h4></div>`;
+    host.innerHTML=`<div class="rv-empty"><svg class="i"><use href="#i-user"/></svg><h4>${!reservations.length?'예약이 들어오면 고객이 여기 모여요':q?'검색에 맞는 고객이 없어요':_gs.f==='re'?'아직 두 번 이상 온 고객이 없어요':_gs.f==='rv'?'리뷰 표시가 빠진 고객이 없어요':_gs.f==='cx'?'취소한 고객이 없어요':'표시할 고객이 없어요'}</h4></div>`;
     return;
   }
   const canEdit=!!(sb&&sbUserEmail);
@@ -5114,7 +5122,18 @@ function renderGuests(){
   const meta=r=>`<div class="gs-meta">${r.channel?`<span class="rv-ch ${rvChCls(r.channel)}">${esc(r.channel)}</span>`:''}${r.memo?`<span class="gs-memo" title="${esc(r.memo)}">${esc(r.memo)}</span>`:''}</div>`;
   // 리뷰는 퇴실이 지난 숙박만. 안 보일 때도 PC에서는 빈 칸을 남겨 세로 열을 맞춤
   const flags=r=>{const d=guestDog(r),bq=guestBbq(r);return `<div class="gs-fl">${pill(r,'dog','반려견',d.on,d.auto)+pill(r,'bbq','바비큐',bq.on,bq.auto)+(r.checkout<=today?pill(r,'review','리뷰',!!(guestNotes[r.id]||{}).review,false):'<span class="gs-f ph" aria-hidden="true"></span>')}</div>`;};
+  // 취소 고객: 회색, 「취소」 표시, 반려견·바비큐·리뷰 버튼 없음(손님 메모는 전화번호 기준이라 그대로 보임)
+  const cxStay=r=>`<span class="rv-tag cx">${r.updated_at?gsDate(rvYmd(new Date(r.updated_at)),y)+' ':''}취소</span>`;
+  const cxCust=g=>{
+    const L=g.last,ph=gsPhone(L.phone);
+    const tel=ph?`<a href="tel:${esc((L.phone||'').replace(/\D/g,''))}">${esc(ph)}</a>`:'전화번호 없음';
+    const id=`<div class="gs-id"><div class="gs-l1"><span class="gs-name">${esc(L.name||'(이름 없음)')}</span>${(gpOf(L.phone)||{}).caution?'<span class="rv-tag ct">주의</span>':''}${g.st.length===1?cxStay(L):''}</div><div class="gs-l2">${tel}</div>${gpBlock(L.phone,canEdit)}</div>`;
+    const nofl='<div class="gs-fl"></div>';
+    if(g.st.length===1)return `<div class="gs-cust cx"><div class="gs-row">${id}${when(L)}${meta(L)}${nofl}</div></div>`;
+    return `<div class="gs-cust cx"><div class="gs-row gs-head">${id}</div>${g.st.map(r=>`<div class="gs-row gs-stay"><div class="gs-sid">${cxStay(r)}${r.name&&r.name!==L.name?`<span class="gs-alt">그때 이름 <b>${esc(r.name)}</b></span>`:''}</div>${when(r)}${meta(r)}${nofl}</div>`).join('')}</div>`;
+  };
   const cust=g=>{
+    if(g.cx) return cxCust(g);
     const L=g.last,ph=gsPhone(L.phone),n=g.st.length,nx=g.next,now=!!(nx&&nx.checkin<=today);
     let tag='';
     if(now)tag='<span class="rv-tag stay">머무는 중</span>';
@@ -5133,8 +5152,8 @@ function renderGuests(){
   };
   // 묶음 이름은 표시만(정렬은 위 규칙 그대로): 머무는 중·다가오는 숙박이 있는 고객 / 다녀간 고객
   const grp=(t,gs)=>gs.length?`<section class="rv-group"><div class="rv-gh">${t}<em>${gs.length}</em></div><div class="rv-card">${gs.map(cust).join('')}</div></section>`:'';
-  host.innerHTML='<div class="gs-colh" aria-hidden="true"><span>손님 · 전화</span><span>숙박</span><span>채널 · 메모</span><span class="gs-fl"><span>반려견</span><span>바비큐</span><span>리뷰</span></span></div>'+
-    grp('머무는 중 · 다가오는',list.filter(g=>g.next))+grp('다녀간 고객',list.filter(g=>!g.next));
+  host.innerHTML=`<div class="gs-colh" aria-hidden="true"><span>손님 · 전화</span><span>숙박</span><span>채널 · 메모</span><span class="gs-fl">${_gs.f==='cx'?'':'<span>반려견</span><span>바비큐</span><span>리뷰</span>'}</span></div>`+
+    (_gs.f==='cx'?grp('취소한 고객',list):grp('머무는 중 · 다가오는',list.filter(g=>g.next))+grp('다녀간 고객',list.filter(g=>!g.next)));
 }
 // 손님 메모·주의(11-14 쵸파파). 전화번호 없는 손님(에어비앤비 등)은 저장할 곳이 없어 안 보임
 let _gpEdit=null, _gpDraft=null;
@@ -5618,7 +5637,6 @@ async function sbPull(manual){
       // 손으로 새로고침했는데도 못 올린 변경이 남아 있으면 버리고 다시 받는 길을 줌(미전송 표시가 기기에 남기 때문에 새로고침으로는 안 풀림)
       if(manual && sbHasPending()) showConfirmModal('못 올린 변경이 있어요', '이 기기에서 저장한 내용 중 서버에 올리지 못한 것이 남아 있어요. 인터넷이 되면 자동으로 다시 올려요.\n인터넷이 되는데도 계속 실패한다면, 그 변경을 버리고 서버 내용으로 다시 받을 수 있어요. 버리고 다시 받을까요?', ()=>{ Object.keys(sbPending).forEach(k=>sbPending[k]=false); sbSaveState(); sbPull(true).catch(()=>toast('서버에서 불러오기 실패')); });
       return; } }
-    const day0 = new Date(); day0.setHours(0,0,0,0);   // 11-13 홈 「취소」 칩: 오늘(이 기기 자정 이후) 취소로 바뀐 예약
     const [s, r, m, j, gn, gpf, cl, cb, jd, cx] = await Promise.all([
       sb.from('app_settings').select('key,value,updated_at'),
       sb.from('reservations').select('*').neq('status','cancelled'),
@@ -5629,7 +5647,7 @@ async function sbPull(manual){
       sb.from('closures').select('*').eq('status','active').order('start_date'),
       sb.from('channel_blocks').select('reservation_id,channel,status,attempts,result').like('reservation_id','closure-%'),
       sb.from('sms_jobs').select('id,reservation_id,stage_id,status,scheduled_date,result').in('status',['sent','delivered','sending','skipped']).order('scheduled_date',{ascending:false}).limit(1000),
-      sb.from('reservations').select('id,name,phone,checkin,checkout,channel,created_at,updated_at').eq('status','cancelled').gte('updated_at', day0.toISOString())
+      sb.from('reservations').select('id,name,phone,checkin,checkout,channel,guests,memo,created_at,updated_at').eq('status','cancelled').order('checkin',{ascending:false}).limit(1000)   // v1.33.0: 고객 탭 「취소」 보기도 씀(홈 칩은 아래에서 오늘 취소만 거름)
     ]);
     if(s.error||r.error||m.error) throw (s.error||r.error||m.error);
     if(j.error) console.error(j.error);
